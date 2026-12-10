@@ -143,7 +143,7 @@ export default function ArticlesWorkspace({ cards, progress, onSave, onClose, on
       </div>
       {exploring ? <ArticleExplorer initial={exploreSelection} onPractice={(task,selection) => {
         setExploreSelection(selection)
-        setQueue([task]); setPosition(0); setResults([]); setCorrections(0); setComplete(false); setTrack('form'); setFocus(null)
+        setQueue([task]); setPosition(0); setResults([]); setCorrections(0); setComplete(false); setTrack(task.grammaticalCase==='Dativ'?'dative':'form'); setFocus(null)
         prepareQuestion(); setHelp(['contrast']); setContrastVisible(false)
       }}/> : <>
       <div className="articles-lesson"><p>{lessons[track]}</p></div>
