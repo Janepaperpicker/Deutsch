@@ -11,9 +11,9 @@ import {initialSentenceDraft,sentenceDraftResponse,sentenceConstructionText,type
 import {SentenceRepair} from './SentenceRepair'
 import type {SentenceSubmission,commitSentenceAnswer} from './sentenceStorage'
 import {CopyText} from './CopyText'
-export type SentencePracticeProps={progress:GrammarProgress;onSubmit:(submission:SentenceSubmission)=>ReturnType<typeof commitSentenceAnswer>;onRepair:(attempt:GrammarAttempt)=>Promise<void>;onAnswered:(id:string)=>void;onContinue:()=>void;onCopy:(text:string)=>void;revision?:GrammarRevisionRequest;onBusyChange?:(busy:boolean)=>void;renderFeedbackShare?:FeedbackRenderer}
+export type SentencePracticeProps={progress:GrammarProgress;onSubmit:(submission:SentenceSubmission)=>ReturnType<typeof commitSentenceAnswer>;onRepair:(attempt:GrammarAttempt)=>Promise<void>;onCopy:(text:string)=>void;revision?:GrammarRevisionRequest;onBusyChange?:(busy:boolean)=>void;renderFeedbackShare?:FeedbackRenderer}
 const families:{value:SentenceFamily|null;label:string;detail:string}[]=[{value:null,label:'Mixed practice',detail:'Combine statements, questions and verb changes.'},{value:'statement',label:'Statements',detail:'Keep the finite verb after one complete unit.'},{value:'yes-no',label:'Yes/no questions',detail:'Begin with the finite verb.'},{value:'w-question',label:'Information questions',detail:'Ask about a specified part of the sentence.'},{value:'subject-change',label:'Change the subject',detail:'Match the finite verb to a new subject.'},{value:'separable',label:'Verb brackets',detail:'Place the finite verb and separated prefix.'}]
-export function SentencePractice({progress,onSubmit,onRepair,onAnswered,onContinue,onCopy,onBusyChange,renderFeedbackShare,revision}:SentencePracticeProps){
+export function SentencePractice({progress,onSubmit,onRepair,onCopy,onBusyChange,renderFeedbackShare,revision}:SentencePracticeProps){
  const [transfer,setTransfer]=useState(false)
  const [format,setFormat]=useState<'construction'|'production'>(revision?.skill==='sentence-production'?'production':'construction'),[family,setFamily]=useState<SentenceFamily|null>(null),[focus,setFocus]=useState<GrammarSkill|null>(revision?.skill??null)
  const [queue,setQueue]=useState<SentenceTask[]|null>(null),[index,setIndex]=useState(0),[draft,setDraft]=useState<SentenceDraft>({order:[],form:'',text:''})
@@ -27,8 +27,8 @@ export function SentencePractice({progress,onSubmit,onRepair,onAnswered,onContin
  useEffect(()=>{heading.current?.focus({preventScroll:true})},[task?.key,feedback?.attempt.id])
  const reset=(nextTask?:SentenceTask)=>{setDraft(nextTask?initialSentenceDraft(nextTask):{order:[],form:'',text:''});setFeedback(null);setAssisted(false);setExample(false);setMessage('');setError('');setRepair(false);setRepaired(false);pending.current=null}
  const start=(ahead=false)=>{try{const session=limitRevisionSession(makeGrammarSession(scoped,readGrammarProgress(),Date.now(),ahead),revision);if(!session.length){setNow(Date.now());return}setQueue(session);setIndex(0);setResults([]);reset(session[0])}catch(failure){setError(failure instanceof Error?failure.message:'Saved grammar history could not be read.')}}
- const end=()=>{setQueue(null);reset();onContinue()}
- const next=()=>{reset(queue?.[index+1]);setIndex(value=>value+1);onContinue()}
+ const end=()=>{setQueue(null);reset()}
+ const next=()=>{reset(queue?.[index+1]);setIndex(value=>value+1)}
  const submit=async()=>{
   if(!task||feedback||operation.current)return
   const response=sentenceDraftResponse(task,draft),grade=gradeSentenceTask(task.key,response)
@@ -36,7 +36,7 @@ export function SentencePractice({progress,onSubmit,onRepair,onAnswered,onContin
   operation.current=true;setBusy(true);setError('');setMessage('')
   try{
    if(!pending.current||pending.current.key!==task.key||pending.current.response!==response||pending.current.assisted!==assisted)pending.current={id:crypto.randomUUID(),key:task.key,at:new Date().toISOString(),response,assisted}
-   const result=await onSubmit(pending.current);setFeedback(result);setResults(previous=>[...previous,result.attempt]);onAnswered(task.key)
+   const result=await onSubmit(pending.current);setFeedback(result);setResults(previous=>[...previous,result.attempt])
   }catch(failure){setError(failure instanceof Error?failure.message:'Your answer could not be saved. Try again.')}
   finally{operation.current=false;setBusy(false)}
  }

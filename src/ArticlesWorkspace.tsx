@@ -48,10 +48,10 @@ const lessons: Record<ArticleTrack,string> = {
   contractions:'Combine a preposition and an unaccented definite article: in dem → im, in das → ins, zu der → zur. Expanded forms can have other uses; these questions ask for the contraction.',
   mixed:'Combine noun gender, number, sentence role and article family. Ask for help whenever you need a reminder.',
 }
-export default function ArticlesWorkspace({ cards, progress, onSave, onSaveMnemonic, onClose, onAnswered, onContinue }: {
+export default function ArticlesWorkspace({ cards, progress, onSave, onSaveMnemonic, onClose }: {
   cards: Card[]; progress: ArticleProgress; onSave: (attempt: ArticleAttempt) => Promise<void>
   onSaveMnemonic:(card:Card,text:string)=>Promise<void>
-  onClose: () => void; onAnswered: (id: string) => void; onContinue: () => void
+  onClose: () => void
 }) {
   const [now, setNow] = useState(Date.now)
   const [focus, setFocus] = useState<string | null>(null)
@@ -127,16 +127,15 @@ export default function ArticlesWorkspace({ cards, progress, onSave, onSaveMnemo
       response:value.trim(), ...(assistance.length ? { help:assistance } : {}) }
     try {
       await onSave(attempt)
-      setFeedback(attempt); setResults(current => [...current, attempt]); onAnswered(task.nounId)
+      setFeedback(attempt); setResults(current => [...current, attempt])
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Article progress could not be saved. Try again.') }
     finally { operation.current = false; setBusy(false) }
   }
   const next = () => {
-    onContinue()
     if (position + 1 >= (queue?.length ?? 0)) { setComplete(true); heading.current?.focus({ preventScroll:true }); return }
     setPosition(value => value + 1); prepareQuestion()
   }
-  const reset = () => { onContinue(); setQueue(null); setComplete(false); prepareQuestion() }
+  const reset = () => { setQueue(null); setComplete(false); prepareQuestion() }
   const solutionVisible = feedback?.correct || revealed || repaired
   return <section className="articles-workspace" aria-label="Articles practice">
     <div className="articles-heading"><h1 ref={heading} tabIndex={-1}>Articles</h1><button type="button" className="quiet-button" disabled={busy} onClick={onClose}>Back to study</button></div>

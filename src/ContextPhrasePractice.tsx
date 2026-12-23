@@ -12,8 +12,8 @@ import type {GrammarAttempt,GrammarProgress} from './grammarProgress.mjs'
 import type {DialogueTopic} from './dialogueScenarios'
 import {TimingTimeline} from './TimingTimeline'
 import {CopyText} from './CopyText'
-export type ContextPhraseProps={progress:GrammarProgress;onPhraseSubmit:(submission:ContextSubmission,write:typeof commitContextPhrase)=>ReturnType<typeof commitContextPhrase>;onAnswered:(key:string)=>void;onContinue:()=>void;onCopy:(text:string)=>void;revision?:GrammarRevisionRequest;onBusyChange?:(busy:boolean)=>void;renderFeedbackShare?:FeedbackRenderer}
-export function ContextPhrasePractice({progress,onPhraseSubmit,onAnswered,onContinue,onCopy,onBusyChange,renderFeedbackShare,revision}:ContextPhraseProps){
+export type ContextPhraseProps={progress:GrammarProgress;onPhraseSubmit:(submission:ContextSubmission,write:typeof commitContextPhrase)=>ReturnType<typeof commitContextPhrase>;onCopy:(text:string)=>void;revision?:GrammarRevisionRequest;onBusyChange?:(busy:boolean)=>void;renderFeedbackShare?:FeedbackRenderer}
+export function ContextPhrasePractice({progress,onPhraseSubmit,onCopy,onBusyChange,renderFeedbackShare,revision}:ContextPhraseProps){
  const [topic,setTopic]=useState<DialogueTopic|null>(null),[queue,setQueue]=useState<ReturnType<typeof makeContextPhraseSession>|null>(null),[index,setIndex]=useState(0),[answer,setAnswer]=useState(''),[help,setHelp]=useState(false),[feedback,setFeedback]=useState<Awaited<ReturnType<typeof commitContextPhrase>>|null>(null),[message,setMessage]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[results,setResults]=useState<GrammarAttempt[]>([]),[now,setNow]=useState(Date.now)
  const pending=useRef<ContextSubmission|null>(null),operation=useRef(false),heading=useRef<HTMLHeadingElement>(null),task=queue?.[index]
  const activeRevision=revision?.skill==='context-phrase'||revision?.skill==='context-verb-form'?revision:undefined
@@ -27,13 +27,13 @@ export function ContextPhrasePractice({progress,onPhraseSubmit,onAnswered,onCont
  useEffect(()=>{onBusyChange?.(busy);return()=>onBusyChange?.(false)},[busy,onBusyChange])
  const clear=()=>{setAnswer('');setHelp(false);setFeedback(null);setError('');setMessage('');pending.current=null}
  const start=(ahead=false)=>{try{const session=limitRevisionSession(makeContextPhraseSession(readGrammarProgress(),Date.now(),topic,ahead,Math.random,activeRevision?.skill),revision);if(!session.length){setNow(Date.now());return}setQueue(session);setIndex(0);setResults([]);clear()}catch(failure){setError(failure instanceof Error?failure.message:'Saved completion practice could not be read.')}}
- const next=()=>{clear();setIndex(value=>value+1);onContinue()},end=()=>{setQueue(null);clear();onContinue()}
+ const next=()=>{clear();setIndex(value=>value+1)},end=()=>{setQueue(null);clear()}
  const submit=async()=>{
   if(!task||feedback||operation.current)return
   const grade=gradeContextPhrase(task.key,answer)
   if(!grade||grade.status==='invalid'||grade.status==='unreviewed'){setMessage(grade?.message??'Complete the missing words.');return}
   operation.current=true;setBusy(true);setError('');setMessage('')
-  try{if(!pending.current||pending.current.key!==task.key||pending.current.response!==answer||pending.current.assisted!==help)pending.current={id:crypto.randomUUID(),key:task.key,at:new Date().toISOString(),response:answer,assisted:help};const result=await onPhraseSubmit(pending.current,commitContextPhrase);setFeedback(result);setResults(previous=>[...previous,result.attempt]);onAnswered(task.key)}
+  try{if(!pending.current||pending.current.key!==task.key||pending.current.response!==answer||pending.current.assisted!==help)pending.current={id:crypto.randomUUID(),key:task.key,at:new Date().toISOString(),response:answer,assisted:help};const result=await onPhraseSubmit(pending.current,commitContextPhrase);setFeedback(result);setResults(previous=>[...previous,result.attempt])}
   catch(failure){setError(failure instanceof Error?failure.message:'Your answer could not be saved. Try again.')}
   finally{operation.current=false;setBusy(false)}
  }
