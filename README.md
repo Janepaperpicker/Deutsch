@@ -63,7 +63,7 @@ Adding vocabulary to reviews schedules its first review **10 minutes later**. Fi
 
 The initial mode is Recall when locally stored reviews are due, otherwise Learn when unseen vocabulary remains. Reviews becoming due or progress syncing do not automatically change the selected mode during a visit. **Tune session** provides study-set filters, review history and confirmed progress resets.
 
-**Goal & pace** configures daily allowances and review limits. Activity records participation in vocabulary practice, not mastery; Articles keeps separate attempt counts. Optional study pauses default to 60 seconds after three distinct vocabulary items or grammar questions are completed, including words added to reviews. Guided corrections do not count again. Feedback appears before the pause. **App settings** supports intervals of 3, 5 or 10 items and pauses of 30 seconds, 60 seconds or 2 minutes. Pauses can be skipped or disabled; these defaults are adjustable heuristics.
+**Goal & pace** configures daily allowances and review limits. Activity records participation in vocabulary practice, not mastery; Articles keeps separate attempt counts. **App settings** controls message sounds and the optional offline German voice preview.
 
 The system complements language instruction. It is not a complete course or an official vhs-Lernportal product. Its learning model prioritizes recall and contextual use without streak pressure or public rankings.
 

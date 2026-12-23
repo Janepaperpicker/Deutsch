@@ -11,9 +11,9 @@ import type {GrammarAttempt,GrammarProgress} from './grammarProgress.mjs'
 import {commitContextChoice,type ContextSubmission} from './contextStorage'
 import {TimingTimeline} from './TimingTimeline'
 import {CopyText} from './CopyText'
-export type ContextPracticeProps={progress:GrammarProgress;onSubmit:(submission:ContextSubmission,write:typeof commitContextChoice)=>ReturnType<typeof commitContextChoice>;onAnswered:(key:string)=>void;onContinue:()=>void;onCopy:(text:string)=>void;revision?:GrammarRevisionRequest;onBusyChange?:(busy:boolean)=>void}
+export type ContextPracticeProps={progress:GrammarProgress;onSubmit:(submission:ContextSubmission,write:typeof commitContextChoice)=>ReturnType<typeof commitContextChoice>;onCopy:(text:string)=>void;revision?:GrammarRevisionRequest;onBusyChange?:(busy:boolean)=>void}
 
-export function ContextPractice({progress,onSubmit,onAnswered,onContinue,onCopy,onBusyChange,revision}:ContextPracticeProps){
+export function ContextPractice({progress,onSubmit,onCopy,onBusyChange,revision}:ContextPracticeProps){
  const [topic,setTopic]=useState<DialogueTopic|null>(null),[queue,setQueue]=useState<ReturnType<typeof makeContextChoiceSession>|null>(null),[index,setIndex]=useState(0),[answer,setAnswer]=useState('')
  const [assisted,setAssisted]=useState(false),[english,setEnglish]=useState(false),[feedback,setFeedback]=useState<Awaited<ReturnType<typeof commitContextChoice>>|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[results,setResults]=useState<GrammarAttempt[]>([]),[now,setNow]=useState(Date.now)
  const pending=useRef<ContextSubmission|null>(null),operation=useRef(false),heading=useRef<HTMLHeadingElement>(null),task=queue?.[index]
@@ -27,11 +27,11 @@ export function ContextPractice({progress,onSubmit,onAnswered,onContinue,onCopy,
  useEffect(()=>{onBusyChange?.(busy);return()=>onBusyChange?.(false)},[busy,onBusyChange])
  const clear=()=>{setAnswer('');setAssisted(false);setEnglish(false);setFeedback(null);setError('');pending.current=null}
  const start=(ahead=false)=>{try{const session=limitRevisionSession(makeContextChoiceSession(readGrammarProgress(),Date.now(),topic,ahead),revision);if(!session.length){setNow(Date.now());return}setQueue(session);setIndex(0);setResults([]);clear()}catch(failure){setError(failure instanceof Error?failure.message:'Saved expression practice could not be read.')}}
- const next=()=>{clear();setIndex(value=>value+1);onContinue()},end=()=>{setQueue(null);clear();onContinue()}
+ const next=()=>{clear();setIndex(value=>value+1)},end=()=>{setQueue(null);clear()}
  const submit=async()=>{
   if(!task||!answer||feedback||operation.current)return
   operation.current=true;setBusy(true);setError('')
-  try{if(!pending.current||pending.current.key!==task.key||pending.current.response!==answer||pending.current.assisted!==assisted)pending.current={id:crypto.randomUUID(),key:task.key,at:new Date().toISOString(),response:answer,assisted};const result=await onSubmit(pending.current,commitContextChoice);setFeedback(result);setResults(previous=>[...previous,result.attempt]);onAnswered(task.key)}
+  try{if(!pending.current||pending.current.key!==task.key||pending.current.response!==answer||pending.current.assisted!==assisted)pending.current={id:crypto.randomUUID(),key:task.key,at:new Date().toISOString(),response:answer,assisted};const result=await onSubmit(pending.current,commitContextChoice);setFeedback(result);setResults(previous=>[...previous,result.attempt])}
   catch(failure){setError(failure instanceof Error?failure.message:'Your answer could not be saved. Try again.')}
   finally{operation.current=false;setBusy(false)}
  }

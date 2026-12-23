@@ -11,9 +11,9 @@ import type {GrammarSubmission,commitGrammarAnswer} from './grammarStorage'
 import {VerbRepair} from './VerbRepair'
 import {InteractiveExample} from './InteractiveExample'
 type Prompt=ReturnType<typeof subjectQuestionPrompts>[number]|ReturnType<typeof verbProductionPrompts>[number]
-export type VerbPracticeProps={progress:GrammarProgress;onSubmit:(submission:GrammarSubmission)=>ReturnType<typeof commitGrammarAnswer>;onRepair:(attempt:GrammarAttempt)=>Promise<void>;onAnswered:(id:string)=>void;onContinue:()=>void;onCopy:(text:string)=>void;revision?:GrammarRevisionRequest}
+export type VerbPracticeProps={progress:GrammarProgress;onSubmit:(submission:GrammarSubmission)=>ReturnType<typeof commitGrammarAnswer>;onRepair:(attempt:GrammarAttempt)=>Promise<void>;onCopy:(text:string)=>void;revision?:GrammarRevisionRequest}
 const choices:{skill:GrammarSkill|null;label:string;detail:string}[]=[{skill:null,label:'Mixed practice',detail:'Combine subjects and verb forms.'},{skill:'subject-agreement',label:'Person and number',detail:'Identify the form the subject needs.'},{skill:'subject-reference',label:'Subject reference',detail:'Connect named subjects with pronouns.'},{skill:'verb-conjugation',label:'Verb forms',detail:'Write the present-tense form.'}]
-export function VerbPractice({progress,onSubmit,onRepair,onAnswered,onContinue,onCopy,revision}:VerbPracticeProps){
+export function VerbPractice({progress,onSubmit,onRepair,onCopy,revision}:VerbPracticeProps){
  const pool=useMemo(()=>[...subjectQuestionPrompts(),...verbProductionPrompts()],[])
  const [skill,setSkill]=useState<GrammarSkill|null>(revision?.skill??null),[queue,setQueue]=useState<Prompt[]|null>(null),[index,setIndex]=useState(0)
  const [answer,setAnswer]=useState(''),[feedback,setFeedback]=useState<Awaited<ReturnType<typeof commitGrammarAnswer>>|null>(null),[scaffold,setScaffold]=useState<VerbScaffoldState|null>(null)
@@ -38,12 +38,12 @@ export function VerbPractice({progress,onSubmit,onRepair,onAnswered,onContinue,o
    const identity=JSON.stringify([task.key,answer,scaffold])
    if(!pending.current||JSON.stringify([pending.current.key,pending.current.response,pending.current.scaffold??null])!==identity)pending.current={id:crypto.randomUUID(),key:task.key,at:new Date().toISOString(),response:answer,...(scaffold?{scaffold}:{})}
    const result=await onSubmit(pending.current)
-   setFeedback(result);setResults(previous=>[...previous,result.attempt]);onAnswered(task.key)
+   setFeedback(result);setResults(previous=>[...previous,result.attempt])
   }catch(failure){setError(failure instanceof Error?failure.message:'Your answer could not be saved. Try again.')}
   finally{operation.current=false;setBusy(false)}
  }
- const next=()=>{setIndex(value=>value+1);setAnswer('');setFeedback(null);setScaffold(null);setHelpMessage('');setRepairOpen(false);setRepaired(false);setError('');pending.current=null;onContinue()}
- const end=()=>{setQueue(null);setFeedback(null);setError('');pending.current=null;onContinue()}
+ const next=()=>{setIndex(value=>value+1);setAnswer('');setFeedback(null);setScaffold(null);setHelpMessage('');setRepairOpen(false);setRepaired(false);setError('');pending.current=null}
+ const end=()=>{setQueue(null);setFeedback(null);setError('');pending.current=null}
  const showHelp=()=>{if(task&&!scaffold){setScaffold(verbScaffold(task.key)?.state??null);setHelpMessage('')}}
  const helpPrompt=scaffold&&verbScaffold(scaffold.questionKey)?.prompt
  if(!queue)return <div className="verbs-practice-setup">

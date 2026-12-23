@@ -12,7 +12,6 @@ import {grammarOverview} from '../src/grammarOverview.ts'
 import {parseDeckImport} from '../src/deckImport.ts'
 import {mergeAccountProgress} from '../src/accountSync.ts'
 import {grammarBackupFields} from '../src/grammarBackup.ts'
-import {recordPauseWord,defaultPauseState,isPauseState,restorePause} from '../src/studyPause.ts'
 globalThis.indexedDB=indexedDB
 const data=new Map();let full=false,writes=0
 globalThis.localStorage={getItem:key=>data.get(key)??null,setItem:(key,value)=>{if(full)throw new Error('Quota');writes++;data.set(key,value)}}
@@ -70,14 +69,12 @@ test('guided sentence repairs keep first observations without changing original 
  const group=grammarOverview([{...task,...sentenceTaskIdentity(task)}],saved,Date.now()).groups[0];assert.equal(group.repairs,1);assert.equal(group.independentMissed,1)
  assert.equal(grammarAvailability([{...task,...sentenceTaskIdentity(task)}],saved,Date.parse('2026-12-11T12:03:00Z')).due,0)
 })
-test('sentence bounds do not widen verb responses, malformed metadata stays invalid and pauses resume Sentences',()=>{
+test('sentence bounds do not widen verb responses and malformed metadata stays invalid',()=>{
  const sentence={...submission(sentenceTasks()[0],'shape'),...sentenceTaskIdentity(sentenceTasks()[0]),correct:true};delete sentence.subjectId
  assert.ok(isGrammarAttempt(sentence));assert.equal(isGrammarAttempt({...sentence,response:'x'.repeat(201)}),false)
  assert.equal(isGrammarAttempt({...sentence,skill:'verb-conjugation',format:'production',response:'x'.repeat(61)}),false)
  assert.equal(isGrammarAttempt({...sentence,help:['subject-step'],assisted:true}),false)
  assert.equal(isGrammarAttempt({...sentence,format:'recognition'}),false)
- let pause=defaultPauseState();for(const id of ['a','b','c'])pause=recordPauseWord(pause,id,1000,true,'sentences')
- assert.ok(isPauseState(pause));assert.equal(pause.pending,true);assert.equal(restorePause(pause,1000).activity,'sentences')
 })
 
 test('sentence journals survive actual backup and account merges without replacing legacy history',async()=>{

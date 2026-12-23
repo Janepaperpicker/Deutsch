@@ -11,7 +11,6 @@ import {grammarReviewState} from '../src/grammarScheduling.mjs'
 import {grammarBackupFields} from '../src/grammarBackup.ts'
 import {parseDeckImport} from '../src/deckImport.ts'
 import {mergeAccountProgress} from '../src/accountSync.ts'
-import {defaultPauseState,recordPauseWord,restorePause,isPauseState} from '../src/studyPause.ts'
 globalThis.indexedDB=indexedDB
 const data=new Map();let full=false,writes=0
 globalThis.localStorage={getItem:key=>data.get(key)??null,setItem:(key,value)=>{if(full)throw new Error('Quota');writes++;data.set(key,value)}}
@@ -74,6 +73,4 @@ test('backups and account merges retain context assistance and fixed dates witho
  assert.equal(isGrammarAttempt({...saved.attempt,skill:'verb-conjugation',format:'production'}),false)
  assert.equal(isGrammarAttempt({...saved.attempt,checks:[]}),false)
  assert.equal(isGrammarAttempt({...saved.attempt,response:'x'.repeat(61)}),false)
- let pause=defaultPauseState();for(const key of ['a','b','c'])pause=recordPauseWord(pause,key,1000,true,'expressions')
- assert.ok(isPauseState(pause));assert.equal(restorePause(pause,1000).activity,'expressions')
 })

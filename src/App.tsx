@@ -13,7 +13,7 @@ import { commitDeckChanges, mergeStoredAccountDeck, replaceStoredDeck, DeckConfl
 import { NounPlural } from './NounPlural'
 import { WordLookupProvider } from './WordLookupProvider'
 import { Component, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from 'react'
-import { ArrowRight, ArrowUpRight, Check, Clock3, MessagesSquare } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Check, MessagesSquare } from 'lucide-react'
 import {
   detectWeakPattern,
   getCardsIntroducedToday,
@@ -63,10 +63,6 @@ import { WordAudio } from './WordAudio'
 import { reviewLearningCard, saveForLearning, scheduleFirstReview } from './learning'
 import { activityForCard, mergeWordActivity, recordWordActivity, summarizeActivity, type DayActivity } from './activity'
 import { ActivityPanel, ActivityPreview } from './ActivityCalendar'
-import {
-  defaultPauseState, finishPause, isPauseState, recordPauseWord, restorePause,
-  startPendingPause, updatePauseSettings, type PauseActivity, type PauseSettings, type PauseState,
-} from './studyPause'
 import {
   getCardsForStudySet,
   getReviewedWords,
@@ -140,30 +136,10 @@ const STUDY_PLAN_STORAGE_KEY = 'deutsch-study-plan-v1'
 const LOCAL_PROGRESS_UPDATED_AT_KEY = 'deutsch-progress-updated-at-v1'
 const LOCAL_STUDY_PLAN_UPDATED_AT_KEY = 'deutsch-study-plan-updated-at-v1'
 const INTRODUCTION_STORAGE_KEY = 'deutsch-introduction-seen-v1'
-const PAUSE_STORAGE_KEY = 'deutsch-pause-v1'
 const INITIAL_NOW = Date.now()
 const DECK_FILE_VERSION = 1
 
 const nowIso = () => new Date().toISOString()
-
-const loadPauseState = (): { state: PauseState; warning: string | null; resumeActivity?: PauseActivity } => {
-  try {
-    const raw = localStorage.getItem(PAUSE_STORAGE_KEY)
-    if (!raw) return { state: defaultPauseState(), warning: null }
-    const parsed: unknown = JSON.parse(raw)
-    if (!isPauseState(parsed)) return { state: defaultPauseState(), warning: 'Pause settings could not be read; defaults are in use.' }
-    const state = restorePause(parsed, Date.now())
-    const resumeActivity = parsed.pending || parsed.until !== null ? parsed.activity : undefined
-    try {
-      if (state !== parsed) localStorage.setItem(PAUSE_STORAGE_KEY, JSON.stringify(state))
-      return { state, warning: null, resumeActivity }
-    } catch {
-      return { state, warning: 'Pause progress could not be saved on this device.', resumeActivity }
-    }
-  } catch {
-    return { state: defaultPauseState(), warning: 'Pause settings could not be read or saved; defaults are in use.' }
-  }
-}
 
 type LoadedStudyPlan = {
   plan: StudyPlan
@@ -321,9 +297,7 @@ function AboutPanel({ onClose }: { onClose: (restoreFocus?: boolean) => void }) 
   )
 }
 
-function AppSettingsPanel({ settings, onChange, onClose, messageSound, signedIn }: {
-  settings: PauseSettings
-  onChange: (settings: PauseSettings) => void
+function AppSettingsPanel({ onClose, messageSound, signedIn }: {
   onClose: (restoreFocus?: boolean) => void
   messageSound: ReturnType<typeof useMessageSound>
   signedIn: boolean
@@ -339,30 +313,8 @@ function AppSettingsPanel({ settings, onChange, onClose, messageSound, signedIn 
         <h2 id="app-settings-title" className="menu-panel-title">App settings</h2>
         <button type="button" className="quiet-button" onClick={() => onClose(true)}>Done</button>
       </div>
-      <h3>Study pauses</h3>
-      <div className="pause-setting-toggle">
-        <span>Suggest a short pause</span>
-        <button className="app-toggle" type="button" role="switch" aria-label="Suggest a short pause" aria-checked={settings.enabled}
-          onClick={() => onChange({ ...settings, enabled: !settings.enabled })}>
-          <span aria-hidden="true" />
-        </button>
-      </div>
-      <p>Count distinct words added to reviews or reviewed. Pauses can always be skipped.</p>
-      <div className="pause-setting-row">
-        <span>Pause after</span>
-        <MenuSelect ariaLabel="Pause after" value={String(settings.every)}
-          options={[{ value: '3', label: '3 words' }, { value: '5', label: '5 words' }, { value: '10', label: '10 words' }]}
-          onChange={(value) => onChange({ ...settings, every: value === '3' ? 3 : value === '5' ? 5 : 10 })} />
-      </div>
-      <div className="pause-setting-row">
-        <span>Pause length</span>
-        <MenuSelect ariaLabel="Pause length" value={String(settings.seconds)}
-          options={[{ value: '30', label: '30 seconds' }, { value: '60', label: '60 seconds' }, { value: '120', label: '2 minutes' }]}
-          onChange={(value) => onChange({ ...settings, seconds: value === '30' ? 30 : value === '60' ? 60 : 120 })} />
-      </div>
-      <p>Changing these settings resets the current word count. Settings stay on this device.</p>
       <h3>Messages</h3>
-      <div className="pause-setting-toggle">
+      <div className="settings-toggle">
         <span>Sound for new messages</span>
         <button className="app-toggle" type="button" role="switch" aria-label="Sound for new messages" aria-checked={messageSound.enabled}
           onClick={() => messageSound.setEnabled(!messageSound.enabled)}>
@@ -390,37 +342,6 @@ function ActivityDialog({ days, today, onClose }: { days: Map<string, DayActivit
       </div>
       <ActivityPanel days={days} today={today} />
     </section>
-  )
-}
-
-function PauseScreen({ remainingMs, duration, onSkip }: { remainingMs: number; duration: number; onSkip: () => void }) {
-  const skipRef = useRef<HTMLButtonElement>(null)
-  const remaining = Math.min(1, Math.max(0, remainingMs / (duration * 1000)))
-  const seconds = Math.max(0, Math.ceil(remainingMs / 1000))
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    skipRef.current?.focus()
-    return () => {
-      requestAnimationFrame(() => {
-        if (previous?.isConnected && !previous.matches(':disabled')) previous.focus()
-        else document.querySelector<HTMLElement>('.app-shell button')?.focus()
-      })
-    }
-  }, [])
-  return (
-    <div className="pause-screen">
-      <section className="empty-state pause-card" role="dialog" aria-modal="true" aria-labelledby="pause-title" aria-describedby="pause-description">
-        <span className="complete-mark"><Clock3 size={21} aria-hidden="true" /></span>
-        <h1 id="pause-title">A little space to breathe.</h1>
-        <p id="pause-description" className="session-note">Take a short pause. Your place is right here.</p>
-        <div className="pause-progress" role="progressbar" aria-label="Time remaining"
-          aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(remaining * 100)}
-          aria-valuetext={`${seconds} ${seconds === 1 ? 'second' : 'seconds'} remaining`}>
-          <div className="pause-progress-fill" style={{ transform: `scaleX(${remaining})` }} />
-        </div>
-        <button ref={skipRef} type="button" className="quiet-button" onClick={onSkip}>Skip pause</button>
-      </section>
-    </div>
   )
 }
 
@@ -1313,40 +1234,9 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
   useEffect(() => {
     if (chatOutbox.storageError) showToast(chatOutbox.storageError, 'error')
   }, [chatOutbox.storageError, showToast])
-  const [loadedPause] = useState(loadPauseState)
-  const [pauseState, setPauseState] = useState(loadedPause.state)
-  const pauseStateRef = useRef(loadedPause.state)
-  const [pauseNow, setPauseNow] = useState(Date.now)
   const [appSettingsOpen, setAppSettingsOpen] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
   const activityTrigger = useRef<HTMLElement | null>(null)
-  const changePause = useCallback((update: (state: PauseState) => PauseState) => {
-    const next = update(pauseStateRef.current)
-    if (next === pauseStateRef.current) return
-    pauseStateRef.current = next
-    setPauseState(next)
-    setPauseNow(Date.now())
-    try {
-      localStorage.setItem(PAUSE_STORAGE_KEY, JSON.stringify(next))
-    } catch {
-      showToast('Pause settings or progress could not be saved on this device.', 'error')
-    }
-  }, [showToast])
-  useEffect(() => {
-    if (pauseState.until === null) return
-    const updateClock = () => {
-      const current = Date.now()
-      setPauseNow(current)
-      if (pauseState.until !== null && current >= pauseState.until) changePause(finishPause)
-    }
-    const timer = window.setInterval(updateClock, 1000)
-    document.addEventListener('visibilitychange', updateClock)
-    return () => {
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', updateClock)
-    }
-  }, [pauseState.until, changePause])
-  const pauseVisible = pauseState.until !== null
   const copyText = async (text: string) => {
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
@@ -1366,7 +1256,7 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
     }
   }
   const deckMenu = useRef<HTMLDetailsElement>(null)
-  const [grammarWorkspace, setGrammarWorkspace] = useState<'articles'|'verbs'|'sentences'|'expressions'|'revision'|null>(loadedPause.resumeActivity === 'articles' ? 'articles' : loadedPause.resumeActivity === 'verbs' ? 'verbs' : loadedPause.resumeActivity === 'sentences' ? 'sentences' : loadedPause.resumeActivity === 'expressions' ? 'expressions' : null)
+  const [grammarWorkspace, setGrammarWorkspace] = useState<'articles'|'verbs'|'sentences'|'expressions'|'revision'|null>(null)
   const [grammarRevision,setGrammarRevision] = useState<GrammarRevisionRequest|undefined>(undefined)
   const revisionOpen = grammarWorkspace === 'revision'
   const articlesOpen = grammarWorkspace === 'articles'
@@ -1375,12 +1265,9 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
   const sentencesOpen = grammarWorkspace === 'sentences'
   const grammarHistoryEntry = useRef<string | null>(null)
   const [struggledWith, setStruggledWith] = useState<RecallField[]>([])
-  const [studyMode, setStudyMode] = useState<ReviewMode>(
-    loadedPause.resumeActivity && loadedPause.resumeActivity !== 'learn' && loadedPause.resumeActivity !== 'articles' && loadedPause.resumeActivity !== 'verbs' && loadedPause.resumeActivity !== 'sentences' && loadedPause.resumeActivity !== 'expressions' ? loadedPause.resumeActivity : 'recall',
-  )
+  const [studyMode, setStudyMode] = useState<ReviewMode>('recall')
   const [learnOpen, setLearnOpen] = useState(
-    () => loadedPause.resumeActivity ? loadedPause.resumeActivity === 'learn'
-      : getInitialStudyMode(loaded.cards, new Date(INITIAL_NOW)) === 'learn',
+    () => getInitialStudyMode(loaded.cards, new Date(INITIAL_NOW)) === 'learn',
   )
   const closeGrammar = useCallback(() => {
     setGrammarWorkspace(null)
@@ -1388,8 +1275,7 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
     const token = grammarHistoryEntry.current
     grammarHistoryEntry.current = null
     if (token && window.history.state?.__deutschArticles === token) window.history.back()
-    changePause(state => { const next = startPendingPause(state, Date.now()); return next.until !== null ? { ...next, activity: learnOpen ? 'learn' : studyMode } : next })
-  }, [changePause, learnOpen, studyMode])
+  }, [])
   useEffect(() => {
     const update = (event: StorageEvent) => { if (event.key === ARTICLE_STORAGE_KEY) { try { setArticlePractice(readArticleProgress()) } catch { showToast('Article progress changed but could not be read. Existing data was preserved.', 'error') } } }
     window.addEventListener('storage', update)
@@ -1401,9 +1287,6 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
   const [productionAnswer, setProductionAnswer] = useState('')
   const [productionAlternative, setProductionAlternative] = useState<{ cardId: string; answer: string } | null>(null)
   const [productionFeedback, setProductionFeedback] = useState<ProductionFeedback | null>(null)
-  const recordCompletedWord = (id: string, activity: PauseActivity, defer = false) => {
-    changePause((state) => recordPauseWord(state, id, Date.now(), defer, activity))
-  }
   const importInput = useRef<HTMLInputElement>(null)
   const [deckMenuOpen, setDeckMenuOpen] = useState(false)
   const panelHistoryEntry = useRef<string | null>(null)
@@ -1935,7 +1818,6 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
         : card,
     )
     if (!await saveDeck(updatedCards)) return
-    recordCompletedWord(activeCard.id, 'recall')
     setRevealed(false)
     includeDueFirstReviews(reviewedAt)
     setStruggledWith([])
@@ -1947,7 +1829,6 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
     if (practiceLoopActive) {
       const updatedCards = cards.map((card) => card.id === activeCard.id ? recordWordActivity(card, 'reviewed', new Date(nowIso())) : card)
       if (!await saveDeck(updatedCards)) return
-      recordCompletedWord(activeCard.id, 'choice', true)
       setChoiceFeedback({ cardId: activeCard.id, selectedId, correct })
       return
     }
@@ -1958,7 +1839,6 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
         : card,
     )
     if (!await saveDeck(updatedCards)) return
-    recordCompletedWord(activeCard.id, 'choice', true)
     setChoiceFeedback({ cardId: activeCard.id, selectedId, correct })
     includeDueFirstReviews(reviewedAt)
   }
@@ -1986,7 +1866,6 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
       return practiceLoopActive ? active : reviewLearningCard(active, correct ? 'hard' : 'again', reviewedAt, [], 'production', correct)
     })
     if (!await saveDeck(updatedCards)) return
-    recordCompletedWord(activeCard.id, 'production', true)
     setProductionAlternative(null)
     setProductionFeedback({ cardId: activeCard.id, answer, correct })
     setProductionAnswer('')
@@ -1998,11 +1877,7 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
     gradeProductionAnswer(productionAnswer.trim())
   }
 
-  const continueQuiz = (resumeActivity?: PauseActivity) => {
-    changePause((state) => {
-      const next = startPendingPause(state, Date.now())
-      return next !== state && resumeActivity ? { ...next, activity: resumeActivity } : next
-    })
+  const continueQuiz = () => {
     setChoiceFeedback(null)
     setProductionFeedback(null)
     setProductionAlternative(null)
@@ -2015,7 +1890,6 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
     if (studyMode === 'recall' && activeCard) {
       const updatedCards = cards.map((card) => card.id === activeCard.id ? recordWordActivity(card, 'reviewed', new Date(nowIso())) : card)
       if (!await saveDeck(updatedCards)) return
-      recordCompletedWord(activeCard.id, 'recall')
     }
     setPracticeLoopIndex((index) => (index + 1) % practiceLoopIds.length)
     setRevealed(false)
@@ -2370,7 +2244,7 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
     setLearnOpen(false)
     setLearnSettingsOpen(false)
     setStudyMode(mode)
-    continueQuiz(mode)
+    continueQuiz()
     setRevealed(false)
   }
   const switchStudyActivity = (next: { learn: boolean; mode: ReviewMode }) => {
@@ -2382,7 +2256,6 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
     history.active = token
     window.history.pushState({ ...window.history.state, __deutschStudyMode: token }, '', window.location.href)
     if (next.learn) {
-      if (pauseStateRef.current.pending) continueQuiz('learn')
       setLearnOpen(true)
     } else {
       setMode(next.mode)
@@ -2626,7 +2499,6 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
     setSessionIds((ids) => ids.filter((item) => item !== id))
     setNow(at.getTime())
     showToast('Added to reviews. Ready in 10 minutes.')
-    recordCompletedWord(id, 'learn')
     return true
   }
   const saveNounPlural = async (id: string, plural: string) => {
@@ -2708,14 +2580,10 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
   const expressionsWorkspace = <Suspense fallback={<p role="status">Opening Expressions…</p>}><ExpressionsWorkspace revision={grammarRevision} renderFeedbackShare={renderFeedbackShare} onClose={closeGrammar} onCopy={copyText} progress={grammarPractice}
     onSubmit={(submission,write)=>{const identity=accountIdentity.current;return write(submission,()=>accountIdentity.current===identity)}}
     onPhraseSubmit={(submission,write)=>{const identity=accountIdentity.current;return write(submission,()=>accountIdentity.current===identity)}}
-    onAnswered={key=>recordCompletedWord(`expressions:${key}`,'expressions',true)}
-    onContinue={()=>changePause(state=>startPendingPause(state,Date.now()))}
   /></Suspense>
   const sentencesWorkspace = <Suspense fallback={<p role="status">Opening Sentences…</p>}><SentencesWorkspace revision={grammarRevision} renderFeedbackShare={renderFeedbackShare} onClose={closeGrammar} onCopy={copyText} progress={grammarPractice}
     onSubmit={async submission=>{const identity=accountIdentity.current;const {commitSentenceAnswer}=await import('./sentenceStorage');return commitSentenceAnswer(submission,()=>accountIdentity.current===identity)}}
     onRepair={async attempt=>{const identity=accountIdentity.current;const {storeSentenceRepair}=await import('./sentenceStorage');await storeSentenceRepair(attempt,()=>accountIdentity.current===identity)}}
-    onAnswered={id=>recordCompletedWord(`sentences:${id}`,'sentences',true)}
-    onContinue={()=>changePause(state=>startPendingPause(state,Date.now()))}
   /></Suspense>
   const verbsWorkspace = <Suspense fallback={<p role="status">Opening Verbs…</p>}><VerbsWorkspace revision={grammarRevision} onClose={closeGrammar} progress={grammarPractice} onCopy={copyText}
     onSubmit={async (submission: GrammarSubmission) => {
@@ -2728,8 +2596,6 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
       const { storeVerbRepair } = await import('./grammarStorage')
       await storeVerbRepair(attempt, () => accountIdentity.current === identity)
     }}
-    onAnswered={(id) => recordCompletedWord(`verbs:${id}`, 'verbs', true)}
-    onContinue={() => changePause((state) => startPendingPause(state, Date.now()))}
   /></Suspense>
   const articleWorkspace = <Suspense fallback={<p role="status">Opening Articles…</p>}><ArticlesWorkspace
     cards={scopedCards} progress={articlePractice} onClose={closeGrammar}
@@ -2745,8 +2611,6 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
       setArticlePractice(committed)
       try { localStorage.setItem(LOCAL_PROGRESS_UPDATED_AT_KEY, nowIso()) } catch { /* The attempt itself is already durable. */ }
     }}
-    onAnswered={(id) => recordCompletedWord(id, 'articles', true)}
-    onContinue={() => changePause((state) => startPendingPause(state, Date.now()))}
   /></Suspense>
   const appContent = !activeCard && !learnOpen ? (
       <main className="app-shell empty-state-shell">
@@ -2810,9 +2674,9 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
           />
         </header>
         {groupInvitation && !accountUser?.emailVerified && <div className="storage-warning" role="status">Sign in and verify your email to open your group invitation. <button type="button" className="quiet-button" onClick={openAccountMenu}>Account</button></div>}
-        {(storageWarning || savingError || studyPlanWarning || loadedPause.warning || loadedArticles.warning) && (
+        {(storageWarning || savingError || studyPlanWarning || loadedArticles.warning) && (
           <div className="storage-warning" role="status">
-            <p>{storageWarning ?? savingError ?? studyPlanWarning ?? loadedPause.warning ?? loadedArticles.warning}</p>
+            <p>{storageWarning ?? savingError ?? studyPlanWarning ?? loadedArticles.warning}</p>
             {storageWarning && (
               <button type="button" onClick={() => void requestStartWithStarterPack()}>Use the starter vocabulary pack</button>
             )}
@@ -2826,7 +2690,7 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
         ) : <div ref={studyAreaRef} className="empty-state">
           {reviewReminder}
           <span className="complete-mark" aria-hidden="true"><Check size={20} strokeWidth={1.8} /></span>
-          <h1>That’s a good moment to pause.</h1>
+          <h1>{nextDueCard ? 'Next review scheduled.' : dailyLimitReached ? 'Daily new-word goal reached.' : 'You’re all caught up.'}</h1>
           <p className="session-note">
             {nextDueCard
               ? relativeReviewTime(getReviewDueAt(nextDueCard), now)
@@ -2969,9 +2833,9 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
       </header>
       {groupInvitation && !accountUser?.emailVerified && <div className="storage-warning" role="status">Sign in and verify your email to open your group invitation. <button type="button" className="quiet-button" onClick={openAccountMenu}>Account</button></div>}
 
-      {(storageWarning || savingError || studyPlanWarning || loadedPause.warning || loadedArticles.warning) && (
+      {(storageWarning || savingError || studyPlanWarning || loadedArticles.warning) && (
         <div className="storage-warning" role="status">
-          <p>{storageWarning ?? savingError ?? studyPlanWarning ?? loadedPause.warning ?? loadedArticles.warning}</p>
+          <p>{storageWarning ?? savingError ?? studyPlanWarning ?? loadedArticles.warning}</p>
           {storageWarning && (
             <button type="button" onClick={() => void requestStartWithStarterPack()}>Use the starter vocabulary pack</button>
           )}
@@ -3316,9 +3180,9 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
 
   return (
     <WordLookupProvider cards={cards} onAdd={addDictionaryWord} onAddStarter={addStarterWord} onSavePlural={saveNounPlural}>
-      <div inert={pauseVisible || undefined} aria-hidden={pauseVisible || undefined}>
+      <div>
       {appContent}
-      {accountUser && !companionWorkspaceOpen && !articlesOpen && !verbsOpen && !sentencesOpen && !expressionsOpen && !revisionOpen && !showIntroduction && !pauseVisible && (
+      {accountUser && !companionWorkspaceOpen && !articlesOpen && !verbsOpen && !sentencesOpen && !expressionsOpen && !revisionOpen && !showIntroduction && (
         <button className="companion-launcher" type="button" onClick={openCompanionWorkspace} aria-label={unreadMessages > 0 ? `Open companion community, ${unreadMessages > 99 ? 'more than 99' : unreadMessages} unread ${unreadMessages === 1 ? 'message' : 'messages'}` : 'Open companion community'} title="Open companion community">
           <MessagesSquare size={22} strokeWidth={1.8} aria-hidden="true" />
           {unreadMessages > 0 && <span className="companion-launcher-badge" aria-hidden="true">{unreadMessages > 99 ? '99+' : unreadMessages}</span>}
@@ -3363,18 +3227,13 @@ function App({ initialDeck }: { initialDeck: LoadedDeck }) {
       )}
       {aboutOpen && <AboutPanel onClose={closeAbout} />}
       {activityOpen && <ActivityDialog days={activityDays} today={new Date(now)} onClose={closeActivity} />}
-      {appSettingsOpen && <AppSettingsPanel settings={pauseState.settings}
-        onChange={(settings) => changePause((state) => updatePauseSettings(state, settings))}
+      {appSettingsOpen && <AppSettingsPanel
         messageSound={messageSound} signedIn={Boolean(accountUser?.emailVerified)}
         onClose={closeAppSettings} />}
       <div className="toast-region">
         {toasts.map((toast) => <Toast key={toast.id} toast={toast} onDismiss={dismissToast} />)}
       </div>
       </div>
-      {pauseVisible && pauseState.until !== null && (
-        <PauseScreen remainingMs={pauseState.until - pauseNow} duration={pauseState.settings.seconds}
-          onSkip={() => changePause(finishPause)} />
-      )}
     </WordLookupProvider>
   )
 }
